@@ -1078,3 +1078,39 @@ class TestAssetManagement(AccountTestInvoicingCommon):
         action = report_lines[0].action_open_asset()
         self.assertEqual(action["res_model"], "account.asset")
         self.assertEqual(action["res_id"], asset.id)
+
+    def test_23_the_reverse_wizard_reverses_the_move(self):
+        """The wizard reverses the entry of a depreciation line when no journal is
+        given (the journal of the entry is used) and the line is not posted any more."""
+        asset = self.asset_model.create(
+            {
+                "state": "draft",
+                "method_time": "year",
+                "method_number": 3,
+                "method_period": "year",
+                "name": "Laptop",
+                "code": "PI00102",
+                "purchase_value": 1500.0,
+                "profile_id": self.ict3Y.id,
+                "date_start": time.strftime("%Y-01-01"),
+            }
+        )
+        asset.profile_id.allow_reversal = True
+        asset.compute_depreciation_board()
+        asset.validate()
+        line = asset.depreciation_line_ids[1]
+        line.create_move()
+        original_move = line.move_id
+        wizard = (
+            self.env["wiz.asset.move.reverse"]
+            .with_context(
+                active_model=line._name, active_id=line.id, active_ids=[line.id]
+            )
+            .create({"line_id": line.id})
+        )
+        wizard.reverse_move()
+        self.assertEqual(len(original_move.reversal_move_ids), 1)
+        self.assertEqual(original_move.reversal_move_ids.state, "posted")
+        self.assertFalse(line.move_id)
+        self.assertFalse(line.move_check)
+

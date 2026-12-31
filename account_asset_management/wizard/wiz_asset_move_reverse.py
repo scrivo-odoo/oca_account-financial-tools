@@ -47,13 +47,14 @@ class WizAssetMoveReverse(models.TransientModel):
                 {
                     "date": self.date_reversal,
                     "reason": self.reason,
-                    "journal_id": self.journal_id.id,
+                    "journal_id": (self.journal_id or move.journal_id).id,
                 }
             )
         )
         reversal = move_reversal.with_context(allow_asset=True).reverse_moves()
         reverse_move = self.env["account.move"].browse(reversal["res_id"])
-        reverse_move.action_post()
+        if reverse_move.state == "draft":
+            reverse_move.action_post()
         self.line_id.with_context(
             unlink_from_asset=True
         ).update_asset_line_after_unlink_move()
